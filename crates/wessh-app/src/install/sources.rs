@@ -32,10 +32,10 @@ enum OrtPackage {
 
 fn ort_package(target: Target, flavour: Flavour) -> Result<OrtPackage> {
     Ok(match (target.os, target.arch, flavour) {
-        (Os::Linux | Os::Windows, _, Flavour::Cpu | Flavour::Rtx | Flavour::Webgpu) => OrtPackage::Cpu,
+        (Os::Linux | Os::Windows, _, Flavour::Cpu | Flavour::Rtx | Flavour::Webgpu)
+        | (Os::Mac, Arch::Aarch64, Flavour::Cpu | Flavour::Coreml | Flavour::Webgpu) => OrtPackage::Cpu,
         (Os::Linux | Os::Windows, Arch::X86_64, Flavour::Cuda13) => OrtPackage::Cuda13,
         (Os::Linux | Os::Windows, Arch::X86_64, Flavour::Cuda12) => OrtPackage::Cuda12,
-        (Os::Mac, Arch::Aarch64, Flavour::Cpu | Flavour::Coreml | Flavour::Webgpu) => OrtPackage::Cpu,
         (Os::Mac, Arch::X86_64, _) => bail!(
             "Microsoft no longer publishes ONNX Runtime for Intel Macs; run `brew install onnxruntime` and start wessh with \
              --ort \"$(brew --prefix onnxruntime)/lib/libonnxruntime.dylib\""
