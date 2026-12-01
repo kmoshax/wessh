@@ -159,7 +159,7 @@ impl Updater {
         let mut install = false;
         let mut check = false;
         let mut close = false;
-        let modal = Modal::new(Id::new("app-updater")).frame(frame).show(ctx, |ui| {
+        let modal = Modal::new(Id::unique("app-updater")).frame(frame).show(ctx, |ui| {
             ui.set_width(440.0_f32.min(ctx.content_rect().width() - 2.0 * spacing::XL));
             ui.label(TypeRole::HeadlineSmall.rich("Updates", colors.on_surface));
             ui.add_space(spacing::SM);

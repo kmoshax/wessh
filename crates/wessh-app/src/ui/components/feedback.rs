@@ -149,7 +149,7 @@ impl Snackbar {
         let ctx = ui.ctx();
         let now = ctx.input(|i| i.time);
         let visible = self.message.is_some() && now - self.shown_at < SNACKBAR_DURATION;
-        let id = Id::new("snackbar");
+        let id = Id::unique("snackbar");
         let t = ctx.animate_bool_with_time_and_easing(id, visible, motion::MEDIUM_2, motion::emphasized);
         if t <= 0.0 {
             self.message = None;
@@ -223,7 +223,7 @@ const DROP_ICON: f32 = 64.0;
 
 /// Full-window overlay shown while files are dragged over the app.
 pub fn drop_overlay(ctx: &Context, rect: Rect, title: &str, body: &str, visible: bool) {
-    let id = Id::new("drop-overlay");
+    let id = Id::unique("drop-overlay");
     let t = ctx.animate_bool_with_time(id, visible, motion::SHORT_4);
     if t <= 0.0 {
         return;

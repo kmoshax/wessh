@@ -3,9 +3,7 @@
 use super::paint;
 use crate::ui::icons;
 use crate::ui::theme::{self, TypeRole, motion, shape, size, spacing};
-use eframe::egui::{
-    Align2, CornerRadius, CursorIcon, Rect, Response, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, WidgetType, pos2, vec2,
-};
+use eframe::egui::{Align2, CornerRadius, CursorIcon, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, pos2, vec2};
 
 const HEIGHT: f32 = 40.0;
 
@@ -40,7 +38,7 @@ impl<T: PartialEq + Copy> Widget for SegmentedButton<'_, T> {
             let sense = if enabled { Sense::click() } else { Sense::hover() };
             let segment = ui.interact(rect, response.id.with(index), sense).on_hover_cursor(CursorIcon::PointingHand);
             let selected = *self.value == *option;
-            segment.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, enabled, selected, *label));
+            segment.widget_info(|| WidgetInfo::selected(Role::RadioButton, enabled, selected, *label));
             if segment.clicked() && !selected {
                 *self.value = *option;
                 response.mark_changed();

@@ -2,7 +2,7 @@
 
 use super::paint;
 use crate::ui::theme::{self, ColorScheme, Elevation, TypeRole, shape, size, spacing};
-use eframe::egui::{Align2, Color32, CursorIcon, Response, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo, WidgetType};
+use eframe::egui::{Align2, Color32, CursorIcon, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo};
 
 const HEIGHT: f32 = 40.0;
 const PADDING: f32 = spacing::XL;
@@ -106,7 +106,7 @@ impl Widget for Button<'_> {
         let sense = if enabled { Sense::click() } else { Sense::hover() };
         let (rect, response) = ui.allocate_exact_size(desired, sense);
         let response = response.on_hover_cursor(if enabled { CursorIcon::PointingHand } else { CursorIcon::Default });
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, self.label));
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, self.label));
         if !ui.is_rect_visible(rect) {
             return response;
         }
@@ -189,7 +189,7 @@ impl Widget for IconButton<'_> {
         let colors = theme::colors(ui.ctx());
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(ICON_BUTTON_SIZE), Sense::click());
         let response = response.on_hover_cursor(CursorIcon::PointingHand).on_hover_text(self.tooltip);
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, self.tooltip));
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, self.tooltip));
         let radius = shape::full(ICON_BUTTON_SIZE);
         let content = match (self.style, self.selected) {
             (IconButtonStyle::Tonal, _) => colors.on_secondary_container,

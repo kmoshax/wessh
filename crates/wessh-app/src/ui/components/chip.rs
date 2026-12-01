@@ -3,7 +3,7 @@
 use super::paint;
 use crate::ui::icons;
 use crate::ui::theme::{self, TypeRole, motion, shape, size, spacing};
-use eframe::egui::{Align2, Color32, CursorIcon, Response, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo, WidgetType, pos2};
+use eframe::egui::{Align2, Color32, CursorIcon, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo, pos2};
 
 /// Height of every chip.
 pub const HEIGHT: f32 = 32.0;
@@ -64,7 +64,7 @@ impl Widget for Chip<'_> {
         let sense = if interactive { Sense::click() } else { Sense::hover() };
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, HEIGHT), sense);
         let response = if interactive { response.on_hover_cursor(CursorIcon::PointingHand) } else { response };
-        response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, selected, self.label));
+        response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, self.label));
 
         let radius = shape::SMALL;
         let (fill, outline, label_color, icon_color) = match self.kind {

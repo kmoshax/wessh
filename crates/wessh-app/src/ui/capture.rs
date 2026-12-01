@@ -19,8 +19,10 @@
 use super::screens::Screen;
 use super::screens::onboarding::Step;
 use crate::live::Phase;
-use eframe::egui::{self, Context, Event, UserData, ViewportCommand};
+use eframe::egui::{self, ColorImage, Context, ViewportCommand};
+use parking_lot::Mutex;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Seconds to wait after loading so queued commands finish and animations settle.
 const SETTLE_SECONDS: f64 = 2.0;
@@ -54,7 +56,7 @@ impl DevOptions {
                 path: path.into(),
                 at: std::env::var("WESSH_UI_CAPTURE_AT").ok().and_then(|s| s.parse().ok()),
                 ready_at: None,
-                requested: false,
+                shot: None,
             }),
             light: var("WESSH_UI_THEME") == "light",
             screen,
@@ -74,7 +76,8 @@ pub struct Capture {
     /// Fixed capture time in seconds; otherwise wait for the engine to load.
     at: Option<f64>,
     ready_at: Option<f64>,
-    requested: bool,
+    /// Where egui puts the screenshot once it is taken; `None` until one is requested.
+    shot: Option<Arc<Mutex<Option<Arc<ColorImage>>>>>,
 }
 
 impl Capture {
@@ -89,17 +92,13 @@ impl Capture {
             Some(at) => now >= at,
             None => self.ready_at.is_some_and(|ready| now - ready >= SETTLE_SECONDS),
         };
-        if !self.requested && due {
-            self.requested = true;
-            ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::default()));
+        if self.shot.is_none() && due {
+            let shot = Arc::new(Mutex::new(None));
+            let taken = Arc::clone(&shot);
+            ctx.request_screenshot(move |image| *taken.lock() = Some(image));
+            self.shot = Some(shot);
         }
-        let shot = ctx.input(|i| {
-            i.events.iter().find_map(|e| match e {
-                Event::Screenshot { image, .. } => Some(image.clone()),
-                _ => None,
-            })
-        });
-        if let Some(image) = shot {
+        if let Some(image) = self.shot.as_ref().and_then(|shot| shot.lock().take()) {
             if let Err(error) = save(&image, &self.path) {
                 eprintln!("capture failed: {error:#}");
             }
@@ -108,7 +107,7 @@ impl Capture {
     }
 }
 
-fn save(image: &egui::ColorImage, path: &Path) -> anyhow::Result<()> {
+fn save(image: &ColorImage, path: &Path) -> anyhow::Result<()> {
     let [width, height] = image.size;
     let pixels: Vec<u8> = image.pixels.iter().flat_map(egui::Color32::to_srgba_unmultiplied).collect();
     let buffer =

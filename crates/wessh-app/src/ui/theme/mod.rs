@@ -21,7 +21,7 @@ use eframe::egui::{self, Color32, Id};
 pub const DEFAULT_SEED: Color32 = Color32::from_rgb(0x67, 0x50, 0xA4);
 
 fn scheme_id() -> Id {
-    Id::new("md3-color-scheme")
+    Id::unique("md3-color-scheme")
 }
 
 /// The seed and brightness a scheme was generated from.

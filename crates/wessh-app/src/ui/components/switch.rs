@@ -3,7 +3,7 @@
 use super::paint;
 use crate::ui::icons;
 use crate::ui::theme::{self, motion, shape, size};
-use eframe::egui::{CursorIcon, Response, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo, WidgetType, lerp, pos2};
+use eframe::egui::{CursorIcon, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo, lerp, pos2};
 
 const TRACK: Vec2 = Vec2::new(52.0, 32.0);
 const TRACK_OUTLINE: f32 = 2.0;
@@ -37,7 +37,7 @@ impl Widget for Switch<'_> {
             response.mark_changed();
         }
         let on = *self.on;
-        response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, on, ""));
+        response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, on, ""));
         let response = response.on_hover_cursor(if enabled { CursorIcon::PointingHand } else { CursorIcon::Default });
 
         let t = ui.ctx().animate_bool_with_time_and_easing(response.id, on, motion::SHORT_4, motion::emphasized);

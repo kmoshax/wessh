@@ -177,7 +177,7 @@ impl eframe::App for Shell {
             } else if let Some(capture) = &mut self.capture {
                 capture.update(ctx, &Phase::Ready);
             }
-            egui::Area::new(egui::Id::new("onboarding-updates"))
+            egui::Area::new(egui::Id::unique("onboarding-updates"))
                 .anchor(egui::Align2::RIGHT_TOP, [-24.0, 24.0])
                 .show(ctx, |ui| self.updater.button(ui));
         } else if let Some(app) = &mut self.app {

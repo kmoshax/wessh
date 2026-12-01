@@ -8,7 +8,7 @@ use wessh_core::Stats;
 
 /// Place content of unknown height centred in `rect`, using last frame's measured height.
 pub fn centered(ui: &mut Ui, rect: Rect, id: &str, add: impl FnOnce(&mut Ui)) {
-    let id = Id::new(id);
+    let id = Id::unique(id);
     let height: f32 = ui.ctx().data(|d| d.get_temp(id)).unwrap_or_default();
     let top = rect.center().y - height / 2.0;
     let child = Rect::from_min_max(pos2(rect.left(), top.max(rect.top())), rect.max);

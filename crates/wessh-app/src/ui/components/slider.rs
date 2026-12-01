@@ -111,7 +111,7 @@ fn set(value: &mut f32, new: f32, range: &RangeInclusive<f32>, response: &mut Re
 fn value_indicator(ui: &Ui, handle: Rect, label: &str, opacity: f32) {
     let colors = theme::colors(ui.ctx());
     let rect = Rect::from_center_size(pos2(handle.center().x, handle.top() - INDICATOR_GAP - INDICATOR_SIZE.y / 2.0), INDICATOR_SIZE);
-    let painter = ui.ctx().layer_painter(eframe::egui::LayerId::new(eframe::egui::Order::Tooltip, ui.id().with("slider-value")));
+    let painter = ui.ctx().layer_painter(eframe::egui::LayerId::new(eframe::egui::Order::Tooltip, ui.scope_id().with("slider-value")));
     painter.rect_filled(rect, shape::full(INDICATOR_SIZE.y), colors.inverse_surface.gamma_multiply(opacity));
     let galley = TypeRole::LabelLarge.galley(ui, label, colors.inverse_on_surface.gamma_multiply(opacity));
     painter.galley(Align2::CENTER_CENTER.anchor_size(rect.center(), galley.size()).min, galley, colors.inverse_on_surface);

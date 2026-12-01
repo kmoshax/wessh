@@ -2,7 +2,7 @@
 
 use super::paint;
 use crate::ui::theme::{self, ColorScheme, Elevation, TypeRole, motion, shape, size, spacing};
-use eframe::egui::{Align2, Color32, CursorIcon, Id, Response, Sense, Ui, Vec2, Widget, WidgetInfo, WidgetType, pos2};
+use eframe::egui::{Align2, Color32, CursorIcon, Id, Response, Role, Sense, Ui, Vec2, Widget, WidgetInfo, pos2};
 
 const HEIGHT: f32 = 56.0;
 const LEADING_PADDING: f32 = spacing::LG;
@@ -41,7 +41,7 @@ pub struct ExtendedFab<'a> {
 impl<'a> ExtendedFab<'a> {
     /// A FAB; `id_salt` keeps its animations stable while its label changes.
     pub fn new(id_salt: impl std::hash::Hash + std::fmt::Debug, icon: char, label: &'a str) -> Self {
-        Self { id: Id::new(id_salt), icon, label, color: FabColor::Primary }
+        Self { id: Id::unique(id_salt), icon, label, color: FabColor::Primary }
     }
 
     /// Container colour family.
@@ -61,7 +61,7 @@ impl Widget for ExtendedFab<'_> {
         let sense = if enabled { Sense::click() } else { Sense::hover() };
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, HEIGHT), sense);
         let response = response.on_hover_cursor(if enabled { CursorIcon::PointingHand } else { CursorIcon::Default });
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, self.label));
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, self.label));
 
         let (container, content) = self.color.roles(&colors);
         let container = paint::animate_color(ui, self.id.with("container"), container, motion::MEDIUM_2);

@@ -39,7 +39,7 @@ impl<'a> Compare<'a> {
         let image = self.after.size_vec2();
         let scale = (rect.size() / image).min_elem();
         let fitted = Rect::from_center_size(rect.center(), image * scale);
-        let id = ui.id().with("compare");
+        let id = ui.scope_id().with("compare");
         let response = ui.interact(fitted, id, Sense::click_and_drag()).on_hover_cursor(CursorIcon::ResizeHorizontal);
         if let Some(pointer) = response.interact_pointer_pos() {
             *self.split = emath::remap_clamp(pointer.x, fitted.x_range(), 0.0..=1.0);

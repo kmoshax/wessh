@@ -4,8 +4,8 @@ use super::paint;
 use crate::ui::icons;
 use crate::ui::theme::{self, ColorScheme, Elevation, TypeRole, motion, shape, size, spacing};
 use eframe::egui::{
-    self, Align2, CornerRadius, CursorIcon, Frame, Margin, Popup, PopupCloseBehavior, Rect, Response, Sense, Ui, Widget, WidgetInfo,
-    WidgetType, pos2, vec2,
+    self, Align2, CornerRadius, CursorIcon, Frame, Margin, Popup, PopupCloseBehavior, Rect, Response, Role, Sense, Ui, Widget, WidgetInfo,
+    pos2, vec2,
 };
 
 const HEIGHT: f32 = 56.0;
@@ -125,7 +125,7 @@ impl<T: PartialEq + Copy> Widget for Dropdown<'_, T> {
         let response_cursor = if enabled { CursorIcon::PointingHand } else { CursorIcon::Default };
         response = response.on_hover_cursor(response_cursor);
         let selected_label = self.options.iter().find(|(v, _)| v == self.value).map_or("", |(_, l)| *l);
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, enabled, selected_label));
+        response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, enabled, selected_label));
 
         let popup =
             Popup::menu(&response).width(rect.width()).gap(0.0).close_behavior(PopupCloseBehavior::CloseOnClick).frame(menu_frame(&colors));
@@ -180,7 +180,7 @@ pub fn menu_frame(colors: &ColorScheme) -> Frame {
 pub fn menu_item(ui: &mut Ui, label: &str, selected: bool) -> Response {
     let colors = theme::colors(ui.ctx());
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), MENU_ITEM_HEIGHT), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, label));
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, label));
     if selected {
         ui.painter().rect_filled(rect, CornerRadius::ZERO, colors.secondary_container);
     }

@@ -35,7 +35,7 @@ pub fn docked(ui: &mut Ui, rect: Rect, frame: &mut Frame<'_>, sections: &[Sectio
 /// `open` changes. Clicking the scrim or the close button clears `open`.
 pub fn modal(ctx: &Context, frame: &mut Frame<'_>, open: &mut bool, sections: &[Section]) {
     let colors = theme::colors(ctx);
-    let id = Id::new("modal-sheet");
+    let id = Id::unique("modal-sheet");
     let t = ctx.animate_bool_with_time_and_easing(id, *open, motion::MEDIUM_4, motion::emphasized);
     if t <= 0.0 {
         return;

@@ -107,7 +107,7 @@ impl VideoScreen {
             return;
         }
         let inner = rect.shrink(INSET);
-        let id = Id::new("video-controls-height");
+        let id = Id::unique("video-controls-height");
         let controls_height: f32 = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(CONTROLS_GUESS);
         let controls = Rect::from_min_max(pos2(inner.left(), inner.bottom() - controls_height), inner.max);
         let media = Rect::from_min_max(inner.min, pos2(inner.right(), controls.top() - spacing::LG));

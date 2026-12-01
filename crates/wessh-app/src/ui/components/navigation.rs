@@ -2,7 +2,7 @@
 
 use super::paint;
 use crate::ui::theme::{self, TypeRole, motion, shape, size, spacing};
-use eframe::egui::{Align, Align2, CursorIcon, Layout, Rect, Response, Sense, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2};
+use eframe::egui::{Align, Align2, CursorIcon, Layout, Rect, Response, Role, Sense, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2};
 
 /// Height of the small top app bar.
 pub const TOP_APP_BAR_HEIGHT: f32 = 64.0;
@@ -21,7 +21,7 @@ pub fn top_app_bar(ui: &mut Ui, title: &str, actions: impl FnOnce(&mut Ui)) {
     let rect = ui.max_rect();
     let logo_rect = Rect::from_center_size(pos2(rect.left() + RAIL_WIDTH / 2.0, rect.center().y), Vec2::splat(LOGO_SIZE));
     ui.painter().rect_filled(logo_rect, shape::SMALL, colors.primary_container);
-    let logo_id = eframe::egui::Id::new("happy-face-logo");
+    let logo_id = eframe::egui::Id::unique("happy-face-logo");
     let cached = ui.ctx().data(|data| data.get_temp::<eframe::egui::TextureHandle>(logo_id));
     let texture = cached.unwrap_or_else(|| {
         let image = image::load_from_memory(include_bytes!("../../../assets/icon/happy-face.png"))
@@ -71,7 +71,7 @@ fn rail_item<T>(ui: &mut Ui, destination: &Destination<'_, T>, active: bool) -> 
     let colors = theme::colors(ui.ctx());
     let (rect, response) = ui.allocate_exact_size(vec2(RAIL_WIDTH, RAIL_ITEM_HEIGHT), Sense::click());
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
-    response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, active, destination.label));
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, active, destination.label));
 
     let indicator_center = pos2(rect.center().x, rect.top() + RAIL_INDICATOR.y / 2.0);
     let t = ui.ctx().animate_bool_with_time_and_easing(response.id, active, motion::MEDIUM_2, motion::emphasized);

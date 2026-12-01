@@ -91,7 +91,7 @@ impl ModelTools {
             Frame::new().fill(colors.surface_container_high).corner_radius(shape::LARGE).inner_margin(Margin::same(spacing::XL as i8));
         let mut download = false;
         let mut cancel = false;
-        let modal = Modal::new(Id::new("optional-models")).frame(frame).show(ctx, |ui| {
+        let modal = Modal::new(Id::unique("optional-models")).frame(frame).show(ctx, |ui| {
             ui.set_width(400.0_f32.min(ctx.content_rect().width() - 2.0 * spacing::XL));
             ui.label(TypeRole::TitleLarge.rich("Download for this feature", colors.on_surface));
             ui.add_space(spacing::MD);
