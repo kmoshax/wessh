@@ -192,6 +192,7 @@ impl Item {
     fn select(&self, download: &Download) -> Result<Option<wheel::Selection>> {
         let size = download.size.context("the wheel's size is unknown")?;
         match (&self.source, &self.destination) {
+            (Source::Runtime(_), _) => wheel::Selection::new(&download.url, size, archive::ort_library_file_name).map(Some),
             (Source::Wheel(_), _) => {
                 wheel::Selection::new(&download.url, size, |member| archive::library_file_name(member).map(str::to_owned)).map(Some)
             }
@@ -369,7 +370,6 @@ pub enum Stage {
     Resolving,
     Downloading,
     Verifying,
-    Extracting,
     Done,
     Failed(String),
 }
@@ -433,7 +433,7 @@ pub fn resolve(plan: &mut Plan, reporter: &Reporter) -> Result<()> {
         reporter.check_cancel()?;
         reporter.send(Event::Stage { item: index, stage: Stage::Resolving });
         let resolved = match &item.source {
-            Source::Runtime(flavour) => sources::ort_release(target, *flavour, &plan.ort_version).map(|d| (plan.ort_version.clone(), d)),
+            Source::Runtime(flavour) => sources::ort_wheel(target, *flavour, &plan.ort_version),
             Source::Wheel(wheel) => wheel.resolve(target),
             Source::Model(asset) => sources::model_download(asset).map(|d| (String::new(), d)),
             Source::Ffmpeg => sources::ffmpeg_download(target),
@@ -506,20 +506,18 @@ fn install_item(item: &mut Item, index: usize, reporter: &Reporter) -> Result<()
             Destination::Libraries(dir) => dir.clone(),
             Destination::Program(program) | Destination::File(program) => program.parent().context("no directory")?.to_path_buf(),
         };
+        if item.kind == Kind::Runtime {
+            remove_bundled_providers(&dir)?;
+        }
         let installed = selection.install(&dir, &parts_dir(&download), &reporter.cancel, &mut |done| on_progress(Transfer::Bytes(done)))?;
+        if item.kind == Kind::Runtime {
+            archive::link_runtime_library(&installed, locate::RUNTIME_LIB)?;
+        }
         if matches!(item.destination, Destination::Program(_)) {
             installed.iter().try_for_each(|path| archive::make_executable(path))?;
         }
     } else {
         fetch::download(&download, &path, &reporter.cancel, &mut on_progress)?;
-        if let Destination::Libraries(dir) = &item.destination {
-            reporter.send(Event::Stage { item: index, stage: Stage::Extracting });
-            if item.kind == Kind::Runtime {
-                remove_bundled_providers(dir)?;
-            }
-            archive::extract_libraries(&path, dir, &reporter.cancel)?;
-            std::fs::remove_file(&path)?;
-        }
     }
     item.installed = true;
     reporter.send(Event::Stage { item: index, stage: Stage::Done });

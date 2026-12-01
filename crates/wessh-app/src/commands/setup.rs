@@ -146,7 +146,6 @@ impl Printer {
                 }
             }
             Event::Stage { stage: Stage::Verifying, .. } => self.status("verifying"),
-            Event::Stage { stage: Stage::Extracting, .. } => self.status("extracting"),
             Event::Stage { stage: Stage::Failed(error), .. } => {
                 self.end_line();
                 eprintln!("      failed: {error}");

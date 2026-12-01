@@ -1,5 +1,6 @@
-//! Where each component comes from: ONNX Runtime GitHub releases, NVIDIA's CUDA wheels on
-//! PyPI, the models on Hugging Face, and a static ffmpeg from the `imageio-ffmpeg` wheels on PyPI.
+//! Where each component comes from: ONNX Runtime's wheels on PyPI (and, for CUDA 12, on
+//! Microsoft's own package feed), NVIDIA's CUDA wheels on PyPI, the models on Hugging Face, and a
+//! static ffmpeg from the `imageio-ffmpeg` wheels on PyPI.
 
 use super::fetch::{self, Download};
 use super::platform::{Arch, Flavour, Os, Target};
@@ -10,72 +11,63 @@ use std::path::Path;
 use wessh_core::assets::Asset;
 use wessh_core::runtime::locate::Plugin;
 
-/// ONNX Runtime release that `ort` 2.0.0-rc.13 (`api-28`) is built and tested against.
-pub const ORT_VERSION: &str = "1.28.2";
-const ORT_REPO: &str = "microsoft/onnxruntime";
+/// ONNX Runtime release installed by default; `ort` 2.0.0-rc.13 (`api-28`) loads 1.28 and newer.
+pub const ORT_VERSION: &str = "1.32.0";
+/// The last ONNX Runtime release Microsoft built for CUDA 12; PyPI's `onnxruntime-gpu` is CUDA 13.
+pub const ORT_CUDA12_VERSION: &str = "1.29.0";
+const ORT_CUDA12_INDEX: &str =
+    "https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-12/pypi/simple/onnxruntime-gpu/";
 const PYPI: &str = "https://pypi.org/pypi";
 
-/// File name of the ONNX Runtime release archive for a platform and flavour.
-pub fn ort_archive_name(target: Target, flavour: Flavour, version: &str) -> Result<String> {
-    let platform = match (target.os, target.arch, flavour) {
-        // The plugin flavours run on the CPU build, which loads the plugin at start-up.
-        (Os::Linux, Arch::X86_64, Flavour::Cpu | Flavour::Rtx | Flavour::Webgpu) => "linux-x64",
-        (Os::Linux, Arch::X86_64, Flavour::Cuda12) => "linux-x64-gpu_cuda12",
-        (Os::Linux, Arch::X86_64, Flavour::Cuda13) => "linux-x64-gpu_cuda13",
-        (Os::Linux, Arch::Aarch64, Flavour::Cpu | Flavour::Rtx | Flavour::Webgpu) => "linux-aarch64",
-        (Os::Windows, Arch::X86_64, Flavour::Cpu | Flavour::Rtx | Flavour::Webgpu) => "win-x64",
-        (Os::Windows, Arch::X86_64, Flavour::Cuda12) => "win-x64-gpu_cuda12",
-        (Os::Windows, Arch::X86_64, Flavour::Cuda13) => "win-x64-gpu_cuda13",
-        (Os::Windows, Arch::Aarch64, Flavour::Cpu | Flavour::Rtx | Flavour::Webgpu) => "win-arm64",
-        (Os::Mac, Arch::Aarch64, Flavour::Cpu | Flavour::Coreml | Flavour::Webgpu) => "osx-arm64",
+/// Which ONNX Runtime package carries a flavour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OrtPackage {
+    /// `onnxruntime` on PyPI: the CPU build, which also loads CoreML and the plugin providers.
+    Cpu,
+    /// `onnxruntime-gpu` on PyPI.
+    Cuda13,
+    /// `onnxruntime-gpu` on Microsoft's CUDA 12 feed.
+    Cuda12,
+}
+
+fn ort_package(target: Target, flavour: Flavour) -> Result<OrtPackage> {
+    Ok(match (target.os, target.arch, flavour) {
+        (Os::Linux | Os::Windows, _, Flavour::Cpu | Flavour::Rtx | Flavour::Webgpu) => OrtPackage::Cpu,
+        (Os::Linux | Os::Windows, Arch::X86_64, Flavour::Cuda13) => OrtPackage::Cuda13,
+        (Os::Linux | Os::Windows, Arch::X86_64, Flavour::Cuda12) => OrtPackage::Cuda12,
+        (Os::Mac, Arch::Aarch64, Flavour::Cpu | Flavour::Coreml | Flavour::Webgpu) => OrtPackage::Cpu,
         (Os::Mac, Arch::X86_64, _) => bail!(
             "Microsoft no longer publishes ONNX Runtime for Intel Macs; run `brew install onnxruntime` and start wessh with \
              --ort \"$(brew --prefix onnxruntime)/lib/libonnxruntime.dylib\""
         ),
         (os, arch, flavour) => bail!("there is no {flavour} build of ONNX Runtime for {os:?} {arch:?}; try --flavour cpu"),
+    })
+}
+
+/// The release to install for `flavour` when `requested` is asked for: CUDA 12 builds stop at
+/// [`ORT_CUDA12_VERSION`], so the default version means that one there.
+#[must_use]
+pub fn ort_version_for(flavour: Flavour, requested: &str) -> &str {
+    if flavour == Flavour::Cuda12 && requested == ORT_VERSION { ORT_CUDA12_VERSION } else { requested }
+}
+
+/// The ONNX Runtime wheel for a platform and flavour, and the version it is.
+pub fn ort_wheel(target: Target, flavour: Flavour, requested: &str) -> Result<(String, Download)> {
+    let version = ort_version_for(flavour, requested);
+    let candidates = match ort_package(target, flavour)? {
+        OrtPackage::Cpu => pypi_candidates("onnxruntime")?,
+        OrtPackage::Cuda13 => pypi_candidates("onnxruntime-gpu")?,
+        OrtPackage::Cuda12 => simple_index_candidates(ORT_CUDA12_INDEX)?,
     };
-    let extension = if target.os == Os::Windows { "zip" } else { "tgz" };
-    Ok(format!("onnxruntime-{platform}-{version}.{extension}"))
-}
-
-#[derive(Deserialize)]
-struct Release {
-    assets: Vec<ReleaseAsset>,
-}
-
-#[derive(Deserialize)]
-struct ReleaseAsset {
-    name: String,
-    size: u64,
-    browser_download_url: String,
-    /// `sha256:<hex>`, published for releases since mid-2025.
-    digest: Option<String>,
-}
-
-/// The ONNX Runtime archive with its size and checksum from the GitHub releases API. If the API
-/// is unreachable (e.g. rate limited) the well-known download URL is used without a checksum.
-pub fn ort_release(target: Target, flavour: Flavour, version: &str) -> Result<Download> {
-    let name = ort_archive_name(target, flavour, version)?;
-    let api = format!("https://api.github.com/repos/{ORT_REPO}/releases/tags/v{version}");
-    match fetch::get_json::<Release>(&api) {
-        Ok(release) => {
-            let Some(asset) = release.assets.into_iter().find(|a| a.name == name) else {
-                bail!("ONNX Runtime v{version} has no asset named {name}");
-            };
-            Ok(Download {
-                url: asset.browser_download_url,
-                file_name: asset.name,
-                size: Some(asset.size),
-                sha256: asset.digest.as_deref().and_then(fetch::normalize_sha256),
-            })
-        }
-        Err(e) => {
-            eprintln!("warning: GitHub API unavailable ({e:#}); downloading without checksum verification");
-            let url = format!("https://github.com/{ORT_REPO}/releases/download/v{version}/{name}");
-            let (size, sha256) = fetch::head(&url)?;
-            Ok(Download { url, file_name: name, size, sha256 })
-        }
-    }
+    let wheel = candidates
+        .into_iter()
+        .find(|c| c.version == version && wheel_supports(&c.filename, target))
+        .with_context(|| format!("no ONNX Runtime {version} ({flavour}) for {:?} {:?}", target.os, target.arch))?;
+    let size = match wheel.size {
+        Some(size) => Some(size),
+        None => fetch::head(&wheel.url)?.0,
+    };
+    Ok((version.to_owned(), Download { url: wheel.url, file_name: wheel.filename, size, sha256: wheel.sha256 }))
 }
 
 /// An NVIDIA redistributable shipped as a Python wheel.
@@ -139,7 +131,7 @@ pub const fn plugin_wheel(plugin: Plugin, cuda_major: u32) -> Wheel {
     }
 }
 
-/// Our face models have no FFT operators. ORT 1.28.2 loads cuFFT only for FFT ops;
+/// Our face models have no FFT operators. ORT 1.28.2 and newer load cuFFT only for FFT ops;
 /// older/custom runtimes retain the full compatibility set.
 #[must_use]
 pub fn cuda_wheels_for_runtime(cuda_major: u32, ort_version: &str) -> Vec<Wheel> {
@@ -215,6 +207,26 @@ fn pypi_candidates(package: &str) -> Result<Vec<Candidate>> {
         .collect())
 }
 
+/// The wheels a PEP 503 simple index page links to (`…/name-1.2.3-….whl#sha256=…`).
+fn simple_index_candidates(index: &str) -> Result<Vec<Candidate>> {
+    let page = fetch::get_text(index, "text/html")?;
+    Ok(parse_simple_index(&page))
+}
+
+fn parse_simple_index(page: &str) -> Vec<Candidate> {
+    page.split("href=\"")
+        .skip(1)
+        .filter_map(|rest| {
+            let link = rest.split('"').next()?.replace("&amp;", "&");
+            let (url, fragment) = link.split_once('#').unwrap_or((&link, ""));
+            let filename = url.rsplit('/').next()?.to_owned();
+            let version = filename.strip_suffix(".whl")?.split('-').nth(1)?.to_owned();
+            let sha256 = fragment.strip_prefix("sha256=").and_then(fetch::normalize_sha256);
+            Some(Candidate { version, filename, url: url.to_owned(), size: None, sha256 })
+        })
+        .collect()
+}
+
 /// Whether a wheel's platform tag runs on `target`.
 fn wheel_supports(filename: &str, target: Target) -> bool {
     let Some(platform) = filename.strip_suffix(".whl").and_then(|f| f.rsplit('-').next()) else { return false };
@@ -277,17 +289,40 @@ mod tests {
     }
 
     #[test]
-    fn ort_archive_names() {
-        let name = |target, flavour| ort_archive_name(target, flavour, ORT_VERSION).unwrap();
-        assert_eq!(name(LINUX_X64, Flavour::Cuda13), "onnxruntime-linux-x64-gpu_cuda13-1.28.2.tgz");
-        assert_eq!(name(LINUX_X64, Flavour::Cpu), "onnxruntime-linux-x64-1.28.2.tgz");
-        assert_eq!(name(WINDOWS_X64, Flavour::Cuda12), "onnxruntime-win-x64-gpu_cuda12-1.28.2.zip");
-        assert_eq!(name(Target { os: Os::Mac, arch: Arch::Aarch64 }, Flavour::Coreml), "onnxruntime-osx-arm64-1.28.2.tgz");
-        assert_eq!(name(Target { os: Os::Linux, arch: Arch::Aarch64 }, Flavour::Cpu), "onnxruntime-linux-aarch64-1.28.2.tgz");
-        assert!(ort_archive_name(Target { os: Os::Mac, arch: Arch::X86_64 }, Flavour::Cpu, ORT_VERSION).is_err());
-        assert!(ort_archive_name(Target { os: Os::Linux, arch: Arch::Aarch64 }, Flavour::Cuda13, ORT_VERSION).is_err());
-        assert_eq!(name(LINUX_X64, Flavour::Rtx), name(LINUX_X64, Flavour::Cpu));
-        assert_eq!(name(WINDOWS_X64, Flavour::Webgpu), name(WINDOWS_X64, Flavour::Cpu));
+    fn ort_packages() {
+        let package = |target, flavour| ort_package(target, flavour).unwrap();
+        let mac_arm = Target { os: Os::Mac, arch: Arch::Aarch64 };
+        let linux_arm = Target { os: Os::Linux, arch: Arch::Aarch64 };
+        assert_eq!(package(LINUX_X64, Flavour::Cuda13), OrtPackage::Cuda13);
+        assert_eq!(package(WINDOWS_X64, Flavour::Cuda12), OrtPackage::Cuda12);
+        assert_eq!(package(LINUX_X64, Flavour::Cpu), OrtPackage::Cpu);
+        assert_eq!(package(LINUX_X64, Flavour::Rtx), OrtPackage::Cpu);
+        assert_eq!(package(WINDOWS_X64, Flavour::Webgpu), OrtPackage::Cpu);
+        assert_eq!(package(mac_arm, Flavour::Coreml), OrtPackage::Cpu);
+        assert_eq!(package(linux_arm, Flavour::Cpu), OrtPackage::Cpu);
+        assert!(ort_package(Target { os: Os::Mac, arch: Arch::X86_64 }, Flavour::Cpu).is_err());
+        assert!(ort_package(linux_arm, Flavour::Cuda13).is_err());
+    }
+
+    #[test]
+    fn cuda12_gets_its_last_release() {
+        assert_eq!(ort_version_for(Flavour::Cuda12, ORT_VERSION), ORT_CUDA12_VERSION);
+        assert_eq!(ort_version_for(Flavour::Cuda12, "1.28.0"), "1.28.0");
+        assert_eq!(ort_version_for(Flavour::Cuda13, ORT_VERSION), ORT_VERSION);
+    }
+
+    #[test]
+    fn reads_simple_index_links() {
+        let page = r#"<a href="https://feed/pypi/download/onnxruntime-gpu/1.29/onnxruntime_gpu-1.29.0-cp313-cp313-win_amd64.whl#sha256=C7D8C76D90FE6DFD86D4E4A0398C9811B999179B98F6DE8572849EB24599D22A" data-requires-python="&gt;=3.11">onnxruntime_gpu-1.29.0-cp313-cp313-win_amd64.whl</a><br/>
+            <a href="https://feed/x?a=1&amp;b=2/onnxruntime_gpu-1.30.0.dev1-cp313-cp313-win_amd64.whl">x</a>"#;
+        let candidates = parse_simple_index(page);
+        assert_eq!(candidates.len(), 2);
+        assert_eq!(candidates[0].version, "1.29.0");
+        assert_eq!(candidates[0].filename, "onnxruntime_gpu-1.29.0-cp313-cp313-win_amd64.whl");
+        assert_eq!(candidates[0].sha256.as_deref(), Some("c7d8c76d90fe6dfd86d4e4a0398c9811b999179b98f6de8572849eb24599d22a"));
+        assert!(wheel_supports(&candidates[0].filename, WINDOWS_X64));
+        assert_eq!(candidates[1].url, "https://feed/x?a=1&b=2/onnxruntime_gpu-1.30.0.dev1-cp313-cp313-win_amd64.whl");
+        assert_eq!(candidates[1].sha256, None);
     }
 
     #[test]

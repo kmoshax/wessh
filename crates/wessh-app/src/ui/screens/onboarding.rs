@@ -307,7 +307,7 @@ impl Onboarding {
         }
         // Queued rows of a stopped run go back to waiting.
         for row in &mut self.rows {
-            if matches!(row.stage, Stage::Resolving | Stage::Downloading | Stage::Verifying | Stage::Extracting) {
+            if matches!(row.stage, Stage::Resolving | Stage::Downloading | Stage::Verifying) {
                 row.stage = Stage::Queued;
             }
         }
@@ -673,7 +673,7 @@ fn component_row(ui: &mut Ui, row: &Row, colors: &ColorScheme) {
         Stage::Failed(_) => paint::icon(ui.painter(), icon_center, icons::ERROR, size::ICON, colors.error, true),
         Stage::Queued if row.done > 0 => paint::icon(ui.painter(), icon_center, icons::PAUSE, size::ICON, colors.on_surface_variant, false),
         Stage::Queued => paint::icon(ui.painter(), icon_center, icons::SCHEDULE, size::ICON, colors.outline, false),
-        Stage::Resolving | Stage::Verifying | Stage::Extracting => {
+        Stage::Resolving | Stage::Verifying => {
             let spinner = Rect::from_center_size(icon_center, vec2(STATUS_SPINNER, STATUS_SPINNER));
             ui.put(spinner, CircularProgress::new(STATUS_SPINNER));
         }
@@ -684,7 +684,6 @@ fn component_row(ui: &mut Ui, row: &Row, colors: &ColorScheme) {
         (Stage::Downloading, None) => human_size(row.done),
         (Stage::Resolving, _) => "Looking up the latest version…".to_owned(),
         (Stage::Verifying, _) => "Checking the download…".to_owned(),
-        (Stage::Extracting, _) => "Installing…".to_owned(),
         (Stage::Done, _) => "Installed".to_owned(),
         (Stage::Failed(_), _) => "Couldn't download".to_owned(),
         (Stage::Queued, Some(total)) if row.done > 0 => format!("{} of {total} · paused", human_size(row.done)),
