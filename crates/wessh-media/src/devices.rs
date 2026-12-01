@@ -48,6 +48,7 @@ pub fn list_devices() -> Devices {
         "linux" => {
             let nodes = read_sysfs(Path::new(SYSFS_VIDEO));
             let loaded = Path::new(SYSFS_LOOPBACK_MODULE).exists();
+            #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
             let mut devices = classify_v4l2(&nodes, loaded);
             #[cfg(target_os = "linux")]
             if devices.loopback == LoopbackStatus::NotLoaded && !wessh_vcam::loopback::is_installed() {
