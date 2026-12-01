@@ -10,12 +10,51 @@ pub const DEFAULT_STREAM: &str = "udp://127.0.0.1:27000";
 /// The target string of the built-in Windows 11 virtual camera.
 pub const WINDOWS_CAMERA: &str = "windows-camera";
 
+/// Bit rate of an SRT stream: 720p30 H.264 that a typical home upload (VDSL) can carry.
+const REMOTE_BITRATE: &str = "2M";
+/// Rate-control buffer of an SRT stream, half a second at [`REMOTE_BITRATE`]: a small buffer
+/// keeps bursts (and the latency they add) short.
+const REMOTE_BUFFER: &str = "1M";
+
+/// Encoder arguments for a live network stream. SRT crosses the internet, so it gets H.264 tuned
+/// for zero latency at a bit rate an upload link can carry; local `udp://` / `tcp://` streams
+/// (OBS on the same machine) keep MPEG-1, which costs almost nothing to encode.
+fn stream_encoder_args(url: &str, fps: u32) -> Vec<String> {
+    if url.starts_with("srt://") {
+        // One keyframe a second, so a viewer that joins or loses packets recovers within a second.
+        let keyframes = fps.to_string();
+        [
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-tune",
+            "zerolatency",
+            "-pix_fmt",
+            "yuv420p",
+            "-b:v",
+            REMOTE_BITRATE,
+            "-maxrate",
+            REMOTE_BITRATE,
+            "-bufsize",
+            REMOTE_BUFFER,
+            "-g",
+            &keyframes,
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    } else {
+        ["-c:v", "mpeg1video", "-q:v", "3", "-bf", "0"].map(str::to_owned).to_vec()
+    }
+}
+
 /// Where live output goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OutputTarget {
     /// A v4l2loopback device such as `/dev/video10` (Linux).
     V4l2(String),
-    /// A network stream (`udp://`, `tcp://`, `srt://`) that OBS can add as a media source.
+    /// A network stream (`udp://`, `tcp://`, `srt://`) that OBS can add as a media source;
+    /// `srt://` is H.264 for a viewer across the internet.
     Stream(String),
     /// The built-in virtual camera (Windows 11, `wessh-vcam`).
     WindowsCamera,
@@ -93,7 +132,7 @@ impl FrameSink {
             OutputTarget::Stream(url) => {
                 let mut cmd = ffmpeg();
                 raw_bgr_input(&mut cmd, width, height, f64::from(fps));
-                cmd.args(["-c:v", "mpeg1video", "-q:v", "3", "-bf", "0", "-f", "mpegts", url]);
+                cmd.args(stream_encoder_args(url, fps)).args(["-f", "mpegts", url]);
                 Self::spawn(cmd, width, height)
             }
             OutputTarget::V4l2(path) => Self::camera(wessh_vcam::Target::Loopback(path), width, height, fps),
@@ -161,5 +200,15 @@ mod tests {
         assert_eq!(OutputTarget::parse("/dev/video10"), OutputTarget::V4l2("/dev/video10".into()));
         assert_eq!(OutputTarget::parse(super::WINDOWS_CAMERA), OutputTarget::WindowsCamera);
         assert_eq!(OutputTarget::WindowsCamera.as_str(), super::WINDOWS_CAMERA);
+    }
+
+    #[test]
+    fn srt_streams_get_low_latency_h264() {
+        let srt = super::stream_encoder_args("srt://0.0.0.0:9001?mode=listener", 30);
+        assert!(srt.windows(2).any(|w| w == ["-c:v", "libx264"]));
+        assert!(srt.windows(2).any(|w| w == ["-tune", "zerolatency"]));
+        assert!(srt.windows(2).any(|w| w == ["-g", "30"]));
+        let local = super::stream_encoder_args(super::DEFAULT_STREAM, 30);
+        assert!(local.windows(2).any(|w| w == ["-c:v", "mpeg1video"]));
     }
 }
